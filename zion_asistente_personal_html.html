@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Zion — Asistente Personal</title>
+  <style>
+    :root{--bg:#0f1724;--card:#0b1220;--accent:#7c3aed;--muted:#94a3b8;--glass:rgba(255,255,255,0.03)}
+    *{box-sizing:border-box;font-family:Inter,system-ui,Segoe UI,Roboto,"Helvetica Neue",Arial}
+    body{margin:0;background:linear-gradient(180deg,#071025 0%, #071133 60%);color:#e6eef8;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px}
+    .app{width:100%;max-width:980px;border-radius:12px;background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));box-shadow:0 10px 30px rgba(2,6,23,0.6);overflow:hidden}
+    header{display:flex;align-items:center;gap:16px;padding:20px;border-bottom:1px solid rgba(255,255,255,0.03)}
+    .logo{width:56px;height:56px;border-radius:12px;background:linear-gradient(135deg,var(--accent),#0ea5e9);display:flex;align-items:center;justify-content:center;font-weight:700;color:white}
+    h1{margin:0;font-size:18px}
+    .subtitle{color:var(--muted);font-size:13px}
+    main{display:grid;grid-template-columns:1fr 360px;gap:18px;padding:18px}
+    .panel{background:var(--card);border-radius:10px;padding:14px;min-height:360px}
+    .console{height:380px;overflow:auto;padding:10px;background:linear-gradient(180deg, rgba(255,255,255,0.01), transparent);border-radius:8px}
+    .msg{padding:8px 10px;border-radius:8px;margin-bottom:8px}
+    .from-zion{background:var(--glass);border:1px solid rgba(255,255,255,0.03)}
+    .from-user{background:linear-gradient(90deg, rgba(255,255,255,0.03), rgba(255,255,255,0.02));text-align:right}
+    .controls{display:flex;gap:8px;margin-top:12px}
+    input[type=text]{flex:1;padding:10px;border-radius:8px;border:1px solid rgba(255,255,255,0.04);background:transparent;color:inherit}
+    button{padding:10px 12px;border-radius:8px;border:none;background:var(--accent);color:white;cursor:pointer}
+    .sidebar{display:flex;flex-direction:column;gap:12px}
+    .small{font-size:13px;color:var(--muted)}
+    .list{background:linear-gradient(180deg, rgba(255,255,255,0.01), transparent);border-radius:8px;padding:8px;max-height:200px;overflow:auto}
+    .list-item{display:flex;justify-content:space-between;padding:6px 8px;border-radius:6px}
+    .todo-done{text-decoration:line-through;opacity:0.7}
+    footer{padding:12px;border-top:1px solid rgba(255,255,255,0.02);display:flex;gap:8px;align-items:center}
+    code{background:rgba(255,255,255,0.02);padding:2px 6px;border-radius:6px}
+    @media (max-width:900px){main{grid-template-columns:1fr;}
+      .sidebar{order:2}}
+  </style>
+</head>
+<body>
+  <div class="app" role="application" aria-label="Zion asistente personal">
+    <header>
+      <div class="logo">Z</div>
+      <div>
+        <h1>Zion — asistente personal</h1>
+        <div class="subtitle">Escribe comandos o usa la interfaz. Memoria local (localStorage).</div>
+      </div>
+    </header>
+
+    <main>
+      <section class="panel">
+        <div class="console" id="console" aria-live="polite"></div>
+
+        <div class="controls">
+          <input id="input" type="text" placeholder="Escribe algo... (ej. 'ayuda', 'recordar cumpleaños 2001-05-01')" autocomplete="off" />
+          <button id="send">Enviar</button>
+        </div>
+
+        <div style="margin-top:10px;display:flex;gap:8px;align-items:center;justify-content:space-between">
+          <div class="small">Comandos rápidos: <code>ayuda</code> <code>recordar</code> <code>dime</code> <code>nota</code> <code>todo add</code> <code>todo list</code> <code>calcular</code></div>
+          <div class="small">Estado: <span id="status">listo</span></div>
+        </div>
+      </section>
+
+      <aside class="sidebar">
+        <div class="panel">
+          <div style="display:flex;justify-content:space-between;align-items:center"><strong>Recuerdos</strong><button id="clear-memory" title="Borrar memoria">Borrar</button></div>
+          <div class="list" id="memory-list"></div>
+        </div>
+
+        <div class="panel">
+          <div style="display:flex;justify-content:space-between;align-items:center"><strong>Tareas (Todo)</strong><button id="add-todo" title="Añadir tarea">Añadir</button></div>
+          <div class="list" id="todo-list"></div>
+        </div>
+
+        <div class="panel">
+          <div style="display:flex;justify-content:space-between;align-items:center"><strong>Notas</strong><button id="add-note" title="Nueva nota">Nueva</button></div>
+          <div class="list" id="notes-list"></div>
+        </div>
+      </aside>
+    </main>
+
+    <footer>
+      <div class="small">Hecho para uso local — los datos se guardan en tu navegador.</div>
+      <div style="flex:1"></div>
+      <div class="small">Versión: 1.0</div>
+    </footer>
+  </div>
+
+  <script>
+    // Zion — lógica en el navegador
+    const NAME = 'Zion';
+    const consoleEl = document.getElementById('console');
+    const inputEl = document.getElementById('input');
+    const sendBtn = document.getElementById('send');
+    const statusEl = document.getElementById('status');
+
+    // Storage keys
+    const MEM_KEY = 'zion_memory_v1';
+    const TODOS_KEY = 'zion_todos_v1';
+    const NOTES_KEY = 'zion_notes_v1';
+
+    function loadJSON(key, fallback){
+      try{ const raw = localStorage.getItem(key); return raw ? JSON.parse(raw) : fallback; }catch(e){return fallback}
+    }
+    function saveJSON(key, data){ localStorage.setItem(key, JSON.stringify(data)); }
+
+    let memory = loadJSON(MEM_KEY, {});
+    let todos = loadJSON(TODOS_KEY, {items:[]});
+    let notes = loadJSON(NOTES_KEY, {notes:[]});
+
+    // UI helpers
+    function zion(msg){ appendMsg(NAME, msg, true); }
+    function user(msg){ appendMsg('Tú', msg, false); }
+    function appendMsg(author, text, fromZion){
+      const div = document.createElement('div');
+      div.className = 'msg ' + (fromZion ? 'from-zion' : 'from-user');
+      div.innerHTML = '<strong>'+escapeHtml(author) + ':</strong> ' + escapeHtml(text);
+      consoleEl.appendChild(div);
+      consoleEl.scrollTop = consoleEl.scrollHeight;
+    }
+    function escapeHtml(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+
+    function renderMemory(){
+      const el = document.getElementById('memory-list'); el.innerHTML='';
+      const keys = Object.keys(memory);
+      if(keys.length===0){ el.innerHTML = '<div class="small">(vacío)</div>'; return }
+      keys.forEach(k=>{
+        const row = document.createElement('div'); row.className='list-item';
+        row.innerHTML = '<div><strong>'+escapeHtml(k)+'</strong>: '+escapeHtml(String(memory[k]))+'</div>';
+        const remove = document.createElement('button'); remove.textContent='x'; remove.title='Eliminar'; remove.onclick = ()=>{ delete memory[k]; saveJSON(MEM_KEY,memory); renderMemory(); };
+        row.appendChild(remove); el.appendChild(row);
+      })
+    }
+
+    function renderTodos(){
+      const el = document.getElementById('todo-list'); el.innerHTML='';
+      if(!todos.items || todos.items.length===0){ el.innerHTML='<div class="small">(sin tareas)</div>'; return }
+      todos.items.forEach((it,i)=>{
+        const row = document.createElement('div'); row.className='list-item';
+        const left = document.createElement('div'); left.textContent = (i+1)+'. '+it.text; if(it.done) left.className='todo-done';
+        const actions = document.createElement('div');
+        const doneB = document.createElement('button'); doneB.textContent = it.done ? '↺' : '✓'; doneB.title='Marcar como hecho / deshacer'; doneB.onclick = ()=>{ it.done = !it.done; saveJSON(TODOS_KEY,todos); renderTodos(); };
+        const delB = document.createElement('button'); delB.textContent='x'; delB.onclick = ()=>{ todos.items.splice(i,1); saveJSON(TODOS_KEY,todos); renderTodos(); };
+        actions.appendChild(doneB); actions.appendChild(delB);
+        row.appendChild(left); row.appendChild(actions); el.appendChild(row);
+      })
+    }
+
+    function renderNotes(){
+      const el = document.getElementById('notes-list'); el.innerHTML='';
+      if(!notes.notes || notes.notes.length===0){ el.innerHTML='<div class="small">(sin notas)</div>'; return }
+      notes.notes.forEach((n,i)=>{
+        const row = document.createElement('div'); row.className='list-item';
+        const ts = new Date(n.ts).toLocaleString();
+        row.innerHTML = '<div><strong>['+escapeHtml(ts)+']</strong><div style="font-size:13px">'+escapeHtml(n.text)+'</div></div>';
+        const del = document.createElement('button'); del.textContent='x'; del.onclick=()=>{ notes.notes.splice(i,1); saveJSON(NOTES_KEY,notes); renderNotes(); };
+        row.appendChild(del); el.appendChild(row);
+      })
+    }
+
+    // Commands implementation
+    function cmd_help(){
+      zion('Comandos disponibles: ayuda, recordar <clave> <valor>, olvidar <clave>, dime <clave>, nota <texto>, notas, todo add <texto>, todo list, todo done <n>, calcular <expresión>, mis recuerdos, limpiar memoria');
+    }
+
+    function cmd_remember(key, val){ memory[key]=val; saveJSON(MEM_KEY, memory); renderMemory(); zion(`Guardado '${key}' -> '${val}'.`); }
+    function cmd_forget(key){ if(key in memory){ delete memory[key]; saveJSON(MEM_KEY,memory); renderMemory(); zion(`He olvidado '${key}'.`);} else zion(`No existe '${key}' en memoria.`) }
+    function cmd_tell(key){ if(key in memory) zion(`${key}: ${memory[key]}`); else zion(`No encuentro '${key}'.`); }
+    function cmd_note(text){ notes.notes.push({text, ts: Date.now()}); saveJSON(NOTES_KEY,notes); renderNotes(); zion('Nota guardada.'); }
+    function cmd_list_notes(){ if(!notes.notes.length) zion('No hay notas.'); else { zion('Listando notas:'); notes.notes.forEach((n,i)=> zion(`${i+1}. [${new Date(n.ts).toLocaleString()}] ${n.text}`)) } }
+    function todo_add(text){ todos.items.push({text, done:false}); saveJSON(TODOS_KEY,todos); renderTodos(); zion('Tarea añadida.'); }
+    function todo_list(){ if(!todos.items.length) zion('No tienes tareas.'); else { zion('Tus tareas:'); todos.items.forEach((it,i)=> zion(`${i+1}. [${it.done? '✓':' '}] ${it.text}`)) } }
+
+    function safe_eval(expr){
+      // Evaluación muy limitada: solo números y operadores básicos
+      if(!/^[0-9+\-*/()., eE%]+$/.test(expr)) throw new Error('Expresión inválida');
+      // Reemplazar comas por puntos
+      expr = expr.replace(/,/g,'.');
+      // eslint-disable-next-line no-eval
+      return Function('return ('+expr+')')();
+    }
+
+    function cmd_calculate(expr){ try{ const r = safe_eval(expr); zion('Resultado: '+r); }catch(e){ zion('No pude calcular: '+e.message) } }
+
+    function handleInput(text){ if(!text) return;
+      user(text);
+      const lower = text.trim();
+      if(lower === 'ayuda' || lower === 'help') return cmd_help();
+      if(lower.startsWith('recordar ')){
+        const rest = text.substring(9).trim(); const sp = rest.split(/\s+/,2); if(sp.length===2) return cmd_remember(sp[0], sp[1]); else return zion("Usa: recordar <clave> <valor>");
+      }
+      if(lower.startsWith('olvidar ')) return cmd_forget(text.substring(8).trim());
+      if(lower.startsWith('dime ')) return cmd_tell(text.substring(5).trim());
+      if(lower.startsWith('nota ')) return cmd_note(text.substring(5).trim());
+      if(lower === 'notas') return cmd_list_notes();
+      if(lower.startsWith('todo add ')) return todo_add(text.substring(9).trim());
+      if(lower === 'todo list') return todo_list();
+      if(lower.startsWith('todo done ')){
+        const n = parseInt(text.substring(10).trim()); if(isNaN(n)) return zion('Indica el número de tarea.'); const idx = n-1; if(idx<0 || idx>=todos.items.length) return zion('Número inválido.'); todos.items[idx].done = true; saveJSON(TODOS_KEY,todos); renderTodos(); return zion('Tarea marcada como hecha.');
+      }
+      if(lower.startsWith('calcular ')) return cmd_calculate(text.substring(9).trim());
+      if(lower === 'mis recuerdos' || lower === 'memoria') return (Object.keys(memory).length? Object.keys(memory).forEach(k=>zion(k+': '+memory[k])) : zion('No hay datos en memoria.'));
+      if(lower === 'limpiar memoria') { memory={}; saveJSON(MEM_KEY,memory); renderMemory(); return zion('Memoria borrada.'); }
+
+      // saludos
+      if(/\b(hola|buenas|buenos)\b/i.test(lower)) return zion('¡Hola! ¿En qué puedo ayudarte?');
+      if(/gracias/i.test(lower)) return zion('De nada — me alegra ayudar.');
+
+      zion('No entendí. Escribe "ayuda" para ver comandos.');
+    }
+
+    // UI events
+    sendBtn.addEventListener('click', ()=>{ const t = inputEl.value.trim(); inputEl.value=''; handleInput(t); inputEl.focus(); });
+    inputEl.addEventListener('keydown', (ev)=>{ if(ev.key==='Enter'){ ev.preventDefault(); sendBtn.click(); } });
+
+    // Sidebar buttons
+    document.getElementById('clear-memory').addEventListener('click', ()=>{ if(confirm('Borrar toda la memoria?')){ memory={}; saveJSON(MEM_KEY,memory); renderMemory(); zion('Memoria borrada.'); } });
+    document.getElementById('add-todo').addEventListener('click', ()=>{ const t = prompt('Texto de la tarea:'); if(t) todo_add(t); });
+    document.getElementById('add-note').addEventListener('click', ()=>{ const n = prompt('Nota:'); if(n) cmd_note(n); });
+
+    // Initial render & greeting
+    renderMemory(); renderTodos(); renderNotes(); zion('Hola — soy '+NAME+', escribe "ayuda" para ver comandos.');
+  </script>
+</body>
+</html>
